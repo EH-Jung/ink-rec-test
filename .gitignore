@@ -1,0 +1,12 @@
+/*
+!/.gitignore
+!/index.html
+!/app/
+/app/*
+!/app/index.html
+!/app/sw.js
+!/app/manifest.webmanifest
+!/app/icon.svg
+!/app/icon-192.png
+!/app/icon-512.png
+!/app/icon-maskable-512.png
