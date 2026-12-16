@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'inkstudy-app-v1.16.0-a85c4e25147e';
+const CACHE = 'inkstudy-app-v1.16.1-fefab040abfc';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 const PATHS = new Set(FILES.map((f) => new URL(f, self.location).pathname));
 const TAKEN = 'inkstudy-taken', KEY = './taken';

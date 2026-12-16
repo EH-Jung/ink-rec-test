@@ -166,10 +166,14 @@ body.tight #bar, body.tight #barRight, body.tight #bar #mediaGrp.split, body.tig
   background: repeating-linear-gradient(to bottom, transparent 0 791px, #c3c9d6 791px 792px); }
 #ering { position: fixed; display: none; pointer-events: none; z-index: 4; border: 1.5px solid rgba(60, 64, 72, .75);
   border-radius: 50%; transform: translate(-50%, -50%); }
-.gauge { position: absolute; top: 0; left: 0; width: 4px; height: 24px; border-radius: 2px; background: rgba(60, 64, 72, .45);
+.gauge { position: absolute; top: 0; left: 0; width: 12px; height: 24px; border-radius: 6px; background: rgba(60, 64, 72, .45);
   pointer-events: none; z-index: 3; opacity: 0; transition: opacity .3s; }
 .gauge.on { opacity: 1; transition: none; }
 .gauge.off { opacity: 0; transition: none; }
+.gauge.grab { background: rgba(60, 64, 72, .75); }
+.grip { position: absolute; top: 0; left: 0; width: 32px; z-index: 3; pointer-events: none; touch-action: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.gauge.on:not(.off) + .grip { pointer-events: auto; }
 #printRoot { display: none; }
 .pp { position: relative; overflow: hidden; display: flex; background: #fff; break-after: page; page-break-after: always;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -181,7 +185,7 @@ body.pv .pp { margin: 0 auto 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, .15); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 @media print {
   html, body { overflow: visible; height: auto; background: #fff; }
-  #msg, .float, #recWarn, .gauge { display: none !important; }
+  #msg, .float, #recWarn, .gauge, .grip { display: none !important; }
   body.has-print #bar, body.has-print #stage { display: none !important; }
   body.has-print #printRoot { display: block; padding: 0; }
   .pp { margin: 0; box-shadow: none; }
@@ -300,7 +304,7 @@ body.pv .pp { margin: 0 auto 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, .15); }
   <div id="recentBox" hidden><div class="sep"></div><div id="recentHead">최근 노트</div><div id="recentList"></div>
     <label class="btn" for="file" title="태블릿 안의 노트 파일을 이 앱에 열고 최근 노트에 둠">노트 파일 열기</label></div>
   <div class="sep"></div>
-  <div class="meta"><div id="keyFull"></div><div id="ver" title="이 화면의 판">v1.16.0</div><div id="storeLine" hidden></div></div>
+  <div class="meta"><div id="keyFull"></div><div id="ver" title="이 화면의 판">v1.16.1</div><div id="storeLine" hidden></div></div>
 </div>
 <div id="recPanel" class="float" hidden><div id="recBox" hidden><div id="recHead">이 노트의 녹음</div><div id="recList"></div></div></div>
 <div id="ePanel" class="float" hidden>
@@ -329,7 +333,7 @@ body.pv .pp { margin: 0 auto 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, .15); }
   <div id="side"><div class="head" id="sideHead"></div></div>
   <canvas id="ink"></canvas>
   <div id="ering"></div>
-  <div id="gauge" class="gauge"></div><div id="gauge2" class="gauge"></div>
+  <div id="gauge" class="gauge"></div><div id="grip" class="grip"></div><div id="gauge2" class="gauge"></div><div id="grip2" class="grip"></div>
 </div>
 <div id="printRoot"></div>
 
@@ -344,7 +348,7 @@ body.pv .pp { margin: 0 auto 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, .15); }
 
 <script>
 'use strict';
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.16.1';
 const COL_W = 560;
 const PAGE_H = 792;
 const K = 2;
@@ -760,24 +764,47 @@ function setOy(y) {
     showGauge(1);
   } else scroller.scrollTop = y * s;
 }
-const gauges = [$('gauge'), $('gauge2')], gaugeTimers = [0, 0];
-function showGauge(i) {
-  const g = gauges[i], sc = i ? sec(active) : null;
+const gauges = [$('gauge'), $('gauge2')], grips = [$('grip'), $('grip2')], gaugeTimers = [0, 0];
+const GAUGE_MS = 2000;
+let grab = null;
+function gaugeGeo(i) {
+  const sc = i ? sec(active) : null;
   const top = i ? 34 : 0, x = i ? stage.clientWidth : scroller.clientWidth, track = (i ? stage.clientHeight - 34 : scroller.clientHeight) - 4;
   const vis = i ? viewH() : scroller.clientHeight, all = i ? sc.pages * PAGE_H + 40 : scroller.scrollHeight;
   const pos = i ? sc.oy : Math.max(0, scroller.scrollTop), end = all - vis;
+  return { top, x, track, h: Math.max(24, vis / all * track), pos, end };
+}
+function showGauge(i) {
+  const g = gauges[i], { top, x, track, h, pos, end } = gaugeGeo(i);
   if (pinch || end < 1) return;
-  const h = Math.max(24, vis / all * track);
-  Object.assign(g.style, { left: `${x - 6}px`, top: `${top + 2 + (track - h) * pos / end}px`, height: `${h}px` });
+  Object.assign(g.style, { left: `${x - 14}px`, top: `${top + 2 + (track - h) * pos / end}px`, height: `${h}px` });
+  Object.assign(grips[i].style, { left: `${x - 32}px`, top: `${top}px`, height: `${track + 4}px` });
   g.classList.remove('off');
   g.classList.add('on');
   clearTimeout(gaugeTimers[i]);
-  gaugeTimers[i] = setTimeout(() => g.classList.remove('on'), 1000);
+  if (!grab || grab.i !== i) gaugeTimers[i] = setTimeout(() => g.classList.remove('on'), GAUGE_MS);
+}
+function endGrab(keep) {
+  if (!grab) return;
+  const { i, id } = grab;
+  grab = null;
+  try { grips[i].releasePointerCapture(id); } catch (e) {   }
+  gauges[i].classList.remove('grab');
+  clearTimeout(gaugeTimers[i]);
+  if (keep) gaugeTimers[i] = setTimeout(() => gauges[i].classList.remove('on'), GAUGE_MS);
+}
+function dragGauge(e) {
+  const { top, track, h, end } = gaugeGeo(grab.i);
+  if (end < 1 || track - h < 1) return;
+  const T = Math.max(top + 2, Math.min(top + 2 + track - h, e.clientY - stage.getBoundingClientRect().top - grab.d));
+  const p = (T - top - 2) / (track - h) * end;
+  if (grab.i) setOy(p); else scroller.scrollTop = p;
 }
 
 function layout(anchor) {
   pinchHide();
   stopFling();
+  endGrab(false);
   gauges.forEach((g, i) => { clearTimeout(gaugeTimers[i]); g.classList.remove('on'); g.classList.add('off'); });
   const userMoved = Math.abs(scroller.scrollTop - lastSeenTop) >= 1;
   const W = stage.clientWidth, H = stage.clientHeight;
@@ -1049,6 +1076,7 @@ function onDown(e) {
   if (e.pointerType === 'pen') { lastPenContact = performance.now(); lastTap = null; penBtnAt = -1e9; }
   const touch = e.pointerType === 'touch';
   if (touch && (pinch || pinchLeft.has(e.pointerId))) return;
+  if (touch && grab && !grab.touch) return;
   if (drawing) {
     if (e.pointerType === 'pen' && drawing.kind === 'pan') { release(drawing.id); drawing = null; catchUp(); } else return;
   }
@@ -1341,8 +1369,15 @@ function updateActive(force) {
     const y = scroller.scrollTop / s + viewH() * 0.25;
     for (let i = 0; i < sections.length; i++) if (sections[i].top <= y) a = i;
   }
-  if (a !== active) { bx = 0; sel = null; }
+  if (a !== active) {
+    bx = 0; sel = null;
+    dropGauge1();
+  }
   if (a !== active || force) { active = a; mark(); requestRender(); }
+}
+function dropGauge1() {
+  if (grab && grab.i === 1) endGrab(false);
+  clearTimeout(gaugeTimers[1]); gauges[1].classList.remove('on'); gauges[1].classList.add('off');
 }
 function head() {
   if (mode !== 'B') return;
@@ -2912,10 +2947,10 @@ $('file').addEventListener('change', (e) => {
   r.readAsText(f);
 });
 scroller.addEventListener('click', (e) => {
-  if (mode !== 'B' || drawing || e.defaultPrevented) return;
+  if (mode !== 'B' || drawing || (grab && !grab.touch) || e.defaultPrevented) return;
   const under = (el) => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom; };
   const i = sections.findIndex((x) => e.composedPath().includes(x.el) || (e.target === scroller && under(x.el)));
-  if (i >= 0 && i !== active) { active = i; bx = 0; sel = null; scrolledWhileDrawing = false; mark(); render(); }
+  if (i >= 0 && i !== active) { dropGauge1(); active = i; bx = 0; sel = null; scrolledWhileDrawing = false; mark(); render(); }
 });
 ink.addEventListener('pointerdown', onDown);
 ink.addEventListener('pointermove', onMove);
@@ -2936,12 +2971,12 @@ function toggleEraser() {
   say(tool === 'erase' ? '지우개' : tool === 'hl' ? '형광펜' : tool === 'sel' ? '선택' : '펜');
 }
 const busy = () => drawing && drawing.kind !== 'pan';
-const penBusy = () => drawing && drawing.kind !== 'pan' && !drawing.touch;
+const penBusy = () => (drawing && drawing.kind !== 'pan' && !drawing.touch) || (grab && !grab.touch);
 ink.addEventListener('pointerdown', (e) => {
   if (e.pointerType !== 'touch') return;
   touches.add(e.pointerId);
   const now = performance.now();
-  if (touches.size > 1 || fingerDraw || sounding() || e.width > 40 || e.height > 40 || busy() || now - lastPenContact < 300) { tap = null; lastTap = null; return; }
+  if (touches.size > 1 || fingerDraw || sounding() || e.width > 40 || e.height > 40 || busy() || (grab && !grab.touch) || now - lastPenContact < 300) { tap = null; lastTap = null; return; }
   tap = { id: e.pointerId, t: now, x: e.clientX, y: e.clientY };
 });
 ink.addEventListener('pointermove', (e) => {
@@ -2988,7 +3023,8 @@ function startFling(vx, vy, right = false) {
 }
 scroller.addEventListener('pointerdown', (e) => {
   if (e.button > 0 || !(e.pointerType === 'pen' || e.pointerType === 'touch')) return;
-  if (e.pointerType === 'touch' && (pinch || pinchLeft.has(e.pointerId) || penBusy())) return;
+  if (e.pointerType === 'touch' && (pinch || pinchLeft.has(e.pointerId))) return;
+  if (e.pointerType === 'touch' && penBusy()) { pinchIds.add(e.pointerId); return; }
   if (e.pointerType === 'pen') e.preventDefault();
   penPan = { id: e.pointerId, touch: e.pointerType === 'touch', x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop,
     moved: false, hist: [[performance.now(), e.clientX, e.clientY]] };
@@ -3015,6 +3051,35 @@ scroller.addEventListener('click', (e) => {
   const pinchClick = e.pointerId > 0 ? pinchIds.delete(e.pointerId) : pinch || performance.now() < pinchClickUntil;
   if (penPanned || pinchClick) { penPanned = false; e.stopPropagation(); e.preventDefault(); }
 }, true);
+grips.forEach((el, i) => {
+  for (const t of ['contextmenu', 'touchstart', 'touchmove']) el.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? ink.clientHeight : 1;
+    const dy = !e.deltaX && e.shiftKey ? 0 : e.deltaY * k;
+    if (!dy) return;
+    if (i) setOy(viewOy() + dy / s); else scroller.scrollTop += dy;
+  }, { passive: false });
+  el.addEventListener('pointerdown', (e) => {
+    const touch = e.pointerType === 'touch';
+    if (e.button !== 0 || e.buttons !== 1 || grab || busy()) return;
+    if (touch && (pinch || pinchLeft.has(e.pointerId) || e.width > 40 || e.height > 40 || (penPan && !penPan.touch))) return;
+    const { top, track, h, pos, end } = gaugeGeo(i);
+    if (track - h < 1) return;
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch (err) { return; }
+    if (!touch) { if (penPan && penPan.touch) penPan = null; if (drawing && drawing.kind === 'pan') { release(drawing.id); drawing = null; catchUp(); } }
+    if (gauges[i].classList.contains('off')) { try { el.releasePointerCapture(e.pointerId); } catch (err) {   } return; }
+    const y = e.clientY - stage.getBoundingClientRect().top, T = top + 2 + (track - h) * pos / end;
+    grab = { i, id: e.pointerId, touch, d: y >= T && y <= T + h ? y - T : h / 2 };
+    if (e.pointerType === 'pen') lastPenContact = performance.now();
+    clearTimeout(gaugeTimers[i]);
+    gauges[i].classList.add('grab');
+    dragGauge(e);
+  });
+  el.addEventListener('pointermove', (e) => { if (grab && grab.i === i && e.pointerId === grab.id) dragGauge(e); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, (e) => { if (grab && grab.i === i && e.pointerId === grab.id) endGrab(true); });
+});
 window.addEventListener('pointerdown', stopFling, true);
 window.addEventListener('pointerdown', (e) => { pinchClickUntil = 0; pinchIds.delete(e.pointerId); }, true);
 window.addEventListener('wheel', stopFling, { capture: true, passive: true });
@@ -3029,6 +3094,7 @@ function startPinch() {
   if (drawing && drawing.kind === 'pan') { release(drawing.id); drawing = null; }
   else if (drawing && drawing.touch) { const id = drawing.id; onCancel({ pointerId: id }); release(id); }
   if (penPan && penPan.touch) { try { scroller.releasePointerCapture(penPan.id); } catch (err) {   } penPan = null; }
+  endGrab(false);
   for (const id of ids) { try { stage.setPointerCapture(id); } catch (err) {   } }
   tap = null; lastTap = null;
   for (const g of gauges) g.classList.add('off');
@@ -3121,7 +3187,7 @@ function endPinch() {
   layout({ cx: p.mid[0], cy: p.mid[1], pane: p.pane, l: snap ? p.l : p.lastL, lk: [(v.left - v.ox) / v.s, Math.max(0, v.top) / v.s] });
 }
 stage.addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'pen') { endPinch(); if (penPan && penPan.touch) penPan = null; if (drawing && drawing.kind === 'pan') { release(drawing.id); drawing = null; catchUp(); } return; }
+  if (e.pointerType === 'pen') { endPinch(); if (penPan && penPan.touch) penPan = null; if (drawing && drawing.kind === 'pan') { release(drawing.id); drawing = null; catchUp(); } if (grab && grab.touch) endGrab(true); return; }
   if (e.pointerType !== 'touch') return;
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
   if (!pinch && fingers.size >= 2 && !penBusy()) startPinch();
@@ -3143,6 +3209,7 @@ function fingerUp(e) {
 }
 stage.addEventListener('pointerup', fingerUp, true);
 stage.addEventListener('pointercancel', fingerUp, true);
+for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, (e) => { if (!stage.contains(e.target)) fingerUp(e); }, true);
 for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
 ink.addEventListener('contextmenu', (e) => e.preventDefault());
 ink.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
@@ -3205,6 +3272,7 @@ window.addEventListener('resize', () => { closeFloats(); fitBar(); layout(); });
 function leave() {
   if (drawing) onUp({ pointerId: drawing.id, pointerType: '' });
   endPinch(); fingers.clear(); pinchLeft.clear(); pinchIds.clear(); penPan = null; stopFling();
+  endGrab(true);
   touches.clear(); tap = null; lastTap = null;
   penTouching = false; penBtnAt = -1e9; clearTimeout(penBtnTimer); showPenBtn(); $('ering').style.display = 'none';
 }
@@ -3270,8 +3338,10 @@ window.__ink = { state: () => state, mode: () => mode, scale: () => s, active: (
   sounding: () => sounding(), chosen: () => chosen.get(contentId) || null,
   eraseR: () => eraseR, penColor: () => penColor, hlColor: () => hlColor,
   llmZip: async () => (await makeLlmZip()).blob,
-  gauge: () => gauges.map((g) => { const c = getComputedStyle(g);
-    return { on: g.classList.contains('on'), off: g.classList.contains('off'), display: c.display, opacity: +c.opacity, events: c.pointerEvents, left: g.offsetLeft, top: g.offsetTop, h: g.offsetHeight }; }),
+  gauge: () => gauges.map((g, i) => { const c = getComputedStyle(g), p = grips[i], pc = getComputedStyle(p);
+    return { on: g.classList.contains('on'), off: g.classList.contains('off'), display: c.display, opacity: +c.opacity, events: c.pointerEvents, left: g.offsetLeft, top: g.offsetTop, h: g.offsetHeight,
+      w: g.offsetWidth, grab: !!grab && grab.i === i, bg: c.backgroundColor,
+      grip: { events: pc.pointerEvents, display: pc.display, left: p.offsetLeft, top: p.offsetTop, w: p.offsetWidth, h: p.offsetHeight } }; }),
   swReg: () => swReg, swCheckAt: (t) => { swCheck = t; } };
 </script>
 </body>
